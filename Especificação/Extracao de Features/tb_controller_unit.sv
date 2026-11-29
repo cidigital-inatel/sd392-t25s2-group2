@@ -19,10 +19,12 @@
 //      hash_index, hash_valid mantido em nivel alto.
 //   2) Varredura: segundo pacote chegando em TODOS os instantes da
 //      operacao do primeiro (aceito so em IDLE, ignorado se ocupado).
-//   3) Reset no meio do lookup e no meio das escritas.
-//   4) Regressao aleatoria com modelo de referencia (scoreboard).
-//   5) Checagens de protocolo em todos os ciclos.
-//   6) Varredura final de toda a memoria contra o modelo de referencia.
+//   3) Estresse de entrada sem FIFO: rajadas com GAP=1, 2, 10, 20 e 40,
+//      medindo pacotes enviados, aceitos, perdidos e concluidos.
+//   4) Reset no meio do lookup e no meio das escritas.
+//   5) Regressao aleatoria com modelo de referencia (scoreboard).
+//   6) Checagens de protocolo em todos os ciclos.
+//   7) Varredura final de toda a memoria contra o modelo de referencia.
 // =====================================================================
 module unit_env #(
     parameter int RD_LAT   = 1,
@@ -82,6 +84,15 @@ module unit_env #(
     integer cov_miss    = 0;
     integer cov_hit     = 0;
     integer cov_coll    = 0;
+
+    // Monitor dedicado aos testes de fluxo continuo.
+    // Registra somente os pacotes efetivamente aceitos pelo sinal dut.start.
+    bit stream_monitor_en = 1'b0;
+    integer stream_accept_count = 0;
+    logic [15:0]  stream_acc_idx [0:255];
+    logic [103:0] stream_acc_key [0:255];
+    logic [15:0]  stream_acc_len [0:255];
+    logic [79:0]  stream_acc_ts  [0:255];
 
     logic [19:0] rd_log  [0:31];
     logic [19:0] wr_log  [0:31];
@@ -199,6 +210,17 @@ module unit_env #(
             end
             if (dut.start)   start_count <= start_count + 1;
             if (lookup_done) done_count  <= done_count + 1;
+
+            // Captura os dados no ciclo em que o Controller realmente aceita.
+            if (stream_monitor_en && dut.start) begin
+                if (stream_accept_count < 256) begin
+                    stream_acc_idx[stream_accept_count] <= hash_index;
+                    stream_acc_key[stream_accept_count] <= flow_key;
+                    stream_acc_len[stream_accept_count] <= packet_length;
+                    stream_acc_ts[stream_accept_count]  <= timestamp;
+                end
+                stream_accept_count <= stream_accept_count + 1;
+            end
 
             rd_en_q <= rd_en;
             wr_en_q <= wr_en;
@@ -559,6 +581,124 @@ module unit_env #(
         end
     endtask
 
+    // Envia uma rajada de pacotes sem FIFO na entrada do Controller.
+    // GAP=1 representa valid continuamente ativo, com um pacote novo por ciclo.
+    // GAP>1 insere ciclos sem valid entre pacotes.
+    // O monitor registra somente os pacotes aceitos (dut.start); os demais
+    // representam perdas na interface atual, que nao possui ready/backpressure.
+    task automatic stress_stream(
+        input integer       gap,
+        input logic [15:0]  base_idx,
+        input integer       packet_total
+    );
+        integer p, q, idle_cycles, t, accepted;
+        integer e0;
+        begin
+            e0 = errors;
+            if (packet_total > 256) begin
+                fail("stress_stream: packet_total excede capacidade do monitor");
+            end else begin
+                // Garante que a operacao anterior terminou.
+                t = 0;
+                while (dut.state != dut.IDLE && t < 5000) begin
+                    @(negedge clk);
+                    t = t + 1;
+                end
+                if (t >= 5000) fail("stress_stream: Controller nao ficou ocioso");
+
+                clear_counters();
+                stream_accept_count = 0;
+                stream_monitor_en = 1'b1;
+
+                for (p = 0; p < packet_total; p = p + 1) begin
+                    @(negedge clk);
+                    hash_index    = base_idx + p;
+                    flow_key      = KEY_A ^ (p + 1);
+                    packet_length = 64 + p;
+                    timestamp     = p + 1;
+                    hash_valid    = 1'b1;
+
+                    // O primeiro ciclo com valid ativo ja representa o pacote.
+                    // GAP=1: proximo pacote no proximo ciclo; GAP=2: um ciclo vazio.
+                    for (idle_cycles = 1; idle_cycles < gap; idle_cycles = idle_cycles + 1) begin
+                        @(negedge clk);
+                        hash_valid = 1'b0;
+                    end
+                end
+
+                @(negedge clk);
+                hash_valid = 1'b0;
+                scramble();
+
+                // Aguarda a conclusao de tudo que foi aceito.
+                t = 0;
+                while (done_count < stream_accept_count && t < 20000) begin
+                    @(negedge clk);
+                    t = t + 1;
+                end
+                if (t >= 20000)
+                    fail($sformatf("stress GAP=%0d: timeout aguardando conclusoes", gap));
+
+                // Evita corrida com os contadores atualizados no posedge.
+                repeat (3) @(negedge clk);
+                stream_monitor_en = 1'b0;
+                accepted = stream_accept_count;
+
+                if (accepted > packet_total)
+                    fail($sformatf("stress GAP=%0d: aceitos=%0d maior que enviados=%0d",
+                                   gap, accepted, packet_total));
+                if (start_count != accepted)
+                    fail($sformatf("stress GAP=%0d: start_count=%0d aceitos_monitor=%0d",
+                                   gap, start_count, accepted));
+                if (done_count != accepted)
+                    fail($sformatf("stress GAP=%0d: concluídos=%0d aceitos=%0d",
+                                   gap, done_count, accepted));
+
+                // Cada índice enviado e exclusivo. Confere que todo pacote aceito
+                // foi gravado exatamente no endereço/dados capturados no handshake.
+                for (p = 0; p < accepted; p = p + 1) begin
+                    for (q = p + 1; q < accepted; q = q + 1)
+                        if (stream_acc_idx[p] == stream_acc_idx[q])
+                            fail($sformatf("stress GAP=%0d: pacote duplicado no idx=%0d",
+                                           gap, stream_acc_idx[p]));
+
+                    if (mem[stream_acc_idx[p]*16 + 0][0] !== 1'b1)
+                        fail($sformatf("stress GAP=%0d: idx=%0d nao foi validado",
+                                       gap, stream_acc_idx[p]));
+                    if (mem[stream_acc_idx[p]*16 + 1] !== stream_acc_key[p][31:0] ||
+                        mem[stream_acc_idx[p]*16 + 2] !== stream_acc_key[p][63:32] ||
+                        mem[stream_acc_idx[p]*16 + 3] !== stream_acc_key[p][95:64] ||
+                        mem[stream_acc_idx[p]*16 + 4][7:0] !== stream_acc_key[p][103:96])
+                        fail($sformatf("stress GAP=%0d: chave incorreta no idx=%0d",
+                                       gap, stream_acc_idx[p]));
+                    if (mem[stream_acc_idx[p]*16 + 5] !== 32'd1)
+                        fail($sformatf("stress GAP=%0d: packet_count incorreto no idx=%0d",
+                                       gap, stream_acc_idx[p]));
+                    if (mem[stream_acc_idx[p]*16 + 6] !== {16'b0, stream_acc_len[p]})
+                        fail($sformatf("stress GAP=%0d: byte_count incorreto no idx=%0d",
+                                       gap, stream_acc_idx[p]));
+                    if (mem[stream_acc_idx[p]*16 + 7] !== stream_acc_ts[p][31:0] ||
+                        mem[stream_acc_idx[p]*16 + 8] !== stream_acc_ts[p][63:32] ||
+                        mem[stream_acc_idx[p]*16 + 9] !== {16'b0, stream_acc_ts[p][79:64]} ||
+                        mem[stream_acc_idx[p]*16 + 10] !== stream_acc_ts[p][31:0] ||
+                        mem[stream_acc_idx[p]*16 + 11] !== stream_acc_ts[p][63:32] ||
+                        mem[stream_acc_idx[p]*16 + 12] !== {16'b0, stream_acc_ts[p][79:64]})
+                        fail($sformatf("stress GAP=%0d: timestamp incorreto no idx=%0d",
+                                       gap, stream_acc_idx[p]));
+
+                    // Mantem o scoreboard coerente para a varredura final.
+                    update_ref(stream_acc_idx[p], RESULT_MISS, stream_acc_key[p],
+                               stream_acc_len[p], stream_acc_ts[p]);
+                end
+
+                $display("%s [STRESS] GAP=%0d | enviados=%0d | aceitos=%0d | perdidos=%0d | concluidos=%0d",
+                         tag, gap, packet_total, accepted, packet_total-accepted, done_count);
+                if (errors == e0)
+                    pass($sformatf("stress stream GAP=%0d: dados dos pacotes aceitos conferidos", gap));
+            end
+        end
+    endtask
+
     // Reset no meio da operacao
     task automatic reset_mid(
         input string       name,
@@ -751,7 +891,16 @@ module unit_env #(
             $display("%s PASSOU: regressao aleatoria (%0d pacotes; total no teste: MISS=%0d HIT=%0d COLLISION=%0d)",
                      tag, N_RANDOM, cov_miss, cov_hit, cov_coll);
 
-        // ---------- 5) Varredura final da memoria ----------
+        // ---------- 5) Estresse de entrada sem FIFO ----------
+        // GAP=1 e fluxo continuo; os demais valores avaliam rajadas com
+        // intervalos progressivamente maiores. O teste mede perdas reais.
+        stress_stream(1,  16'd800, 16);
+        stress_stream(2,  16'd820, 16);
+        stress_stream(10, 16'd840, 16);
+        stress_stream(20, 16'd860, 16);
+        stress_stream(40, 16'd880, 16);
+
+        // ---------- 6) Varredura final da memoria ----------
         for (ix = 0; ix < ENTRIES; ix = ix + 1)
             if (!ref_skip[ix])
                 check_mem_entry("varredura final", ix);
