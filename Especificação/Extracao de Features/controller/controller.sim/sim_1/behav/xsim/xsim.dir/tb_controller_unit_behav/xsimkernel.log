@@ -2,3 +2,6 @@ Running: xsim.dir/tb_controller_unit_behav/xsimk.exe -simmode gui -wdb tb_contro
 Design successfully loaded
 Design Loading Memory Usage: 19140 KB (Peak: 19140 KB)
 Design Loading CPU Usage: 93 ms
+Simulation completed
+Simulation Memory Usage: 30376 KB (Peak: 30376 KB)
+Simulation CPU Usage: 531 ms
