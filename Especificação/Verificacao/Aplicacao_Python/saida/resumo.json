@@ -1,0 +1,27 @@
+{
+  "arquivo_oficial": "teste.pcap",
+  "leitor_utilizado": "scapy",
+  "sha256": "2de0f267878e4fec008812521e3da5eda8995dbb1cafdb3c54d2206e17ff1548",
+  "git_blob_sha1": "ab8ae33a8a7b1a261afac9f1b43092d227c8e4c0",
+  "linktype_original": 0,
+  "quantidade_pacotes": 10374,
+  "aceitos_no_parser": 7904,
+  "descartados_no_parser": 2470,
+  "chaves_distintas_de_pacotes_aceitos": 1105,
+  "miss": 1099,
+  "hit": 6782,
+  "colisoes_crc16_descartadas": 23,
+  "fluxos_armazenados": 1099,
+  "vetores_esperados": 1099,
+  "motivos_descartes": {
+    "ethertype_nao_ipv4": 2388,
+    "protocolo_nao_tcp_udp": 82
+  },
+  "avisos_modelo": {},
+  "modelo": "funcional independente, nao equivale a simulacao HDL",
+  "flow_key": "src_ip||dst_ip||src_port||dst_port||protocol (MSB primeiro)",
+  "crc": "CRC16/CCITT-FALSE (0x1021, inicial 0xFFFF)",
+  "byte_count": "soma de IPv4 Total Length com wrap 32 bits",
+  "timestamp": "ToD: 48 bits segundos + 32 bits nanossegundos",
+  "colisao": "descarta nova chave com CRC ocupado; nao substitui registro"
+}
