@@ -1,0 +1,7 @@
+FPGA: xc7z010iclg225-1L | L3_OFFSET=14 | periodo: 8.0 ns
+SLACK de setup (reg->reg): 0.086 ns
+SLACK de hold (reg->reg): 0.107 ns
+Fmax aproximado (reg->reg, mesma implementacao): 126.358 MHz
+Inicio: byte_offset_reg[1]_rep__0/C
+Fim: dst_port_reg[12]/D
+Nao inclui os tempos de interface e pinagem do projeto final.

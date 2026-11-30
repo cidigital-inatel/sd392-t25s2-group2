@@ -1,0 +1,6 @@
+﻿frequencia_mhz,periodo_ns,wns_setup_ns,whs_hold_ns,fmax_reg_reg_estimada_mhz,resultado_timing_interno
+100.000,10.000,0.997,0.118,111.074,PASS
+125.000,8.000,0.086,0.107,126.358,PASS
+166.667,6.000,-1.466,0.119,133.941,FAIL
+200.000,5.000,-2.483,0.142,133.636,FAIL
+250.000,4.000,-3.345,0.129,136.147,FAIL
