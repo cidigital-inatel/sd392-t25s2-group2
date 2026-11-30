@@ -1,0 +1,50 @@
+
+****** xsim v2025.2 (64-bit)
+  **** SW Build 6299465 on Fri Nov 14 19:35:11 GMT 2025
+  **** IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+  **** SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+  **** Start of session at: Mon Nov 30 12:29:22 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_pcap_estresse_sim/xsim_script.tcl
+# xsim {tb_pcap_estresse_sim} -testplusarg GAP_CLOCKS=40 -testplusarg HALF_PERIOD_NS=5 -testplusarg OBSERVED_MEM=stress_saida/features_gap40_half5.mem -testplusarg OBSERVED_CSV=stress_saida/features_gap40_half5.csv -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+[SIM] PCAP oficial: entrada/teste.pcap
+[SIM] Pacotes esperados: 10374; aceitos: 7904; vetores: 1099; gap: 40
+[SIM] P01000/10374; aceitos Parser=892; erros=0
+[SIM] P02000/10374; aceitos Parser=1713; erros=0
+[SIM] P03000/10374; aceitos Parser=2445; erros=0
+[SIM] P04000/10374; aceitos Parser=3221; erros=0
+[SIM] P05000/10374; aceitos Parser=3794; erros=0
+[SIM] P06000/10374; aceitos Parser=4580; erros=0
+[SIM] P07000/10374; aceitos Parser=5372; erros=0
+[SIM] P08000/10374; aceitos Parser=6032; erros=0
+[SIM] P09000/10374; aceitos Parser=6803; erros=0
+[SIM] P10000/10374; aceitos Parser=7602; erros=0
+[SIM] Vetores capturados: 100/1099
+[SIM] Vetores capturados: 200/1099
+[SIM] Vetores capturados: 300/1099
+[SIM] Vetores capturados: 400/1099
+[SIM] Vetores capturados: 500/1099
+[SIM] Vetores capturados: 600/1099
+[SIM] Vetores capturados: 700/1099
+[SIM] Vetores capturados: 800/1099
+[SIM] Vetores capturados: 900/1099
+[SIM] Vetores capturados: 1000/1099
+
+========== RESULTADO CAMPANHA PCAP OFICIAL ==========
+PCAP recebido:              10374
+Parser esperado/observado: 7904 / 7904
+Features esperado/observ.: 1099 / 1099
+Divergencias:                0
+Scan concluido:              1
+MEM observada:               stress_saida/features_gap40_half5.mem
+====================================================
+
+PASS: teste.pcap oficial verificado contra referencias Python
+$finish called at time : 8002160 ns : File "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/teste_estresse/tb_teste_pcap_estresse.sv" Line 406
+exit
+INFO: [Common 17-206] Exiting xsim at Mon Nov 30 12:29:26 2026...
+PASS: 1099 vetores identicos (ordem da varredura)
