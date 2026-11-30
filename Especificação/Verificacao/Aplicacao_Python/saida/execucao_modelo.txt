@@ -1,0 +1,12 @@
+PCAP oficial: /mnt/data/APLICACAO_REFERENCIA_TESTE_PCAP/entrada/teste.pcap
+  quantidade_pacotes: 10374
+  aceitos_no_parser: 7904
+  descartados_no_parser: 2470
+  chaves_distintas_de_pacotes_aceitos: 1105
+  miss: 1099
+  hit: 6782
+  colisoes_crc16_descartadas: 23
+  fluxos_armazenados: 1099
+  vetores_esperados: 1099
+Saida: /mnt/data/APLICACAO_REFERENCIA_TESTE_PCAP/saida
+IMPORTANTE: referencia calculada em Python; nao significa PASS no Vivado/XSim.
