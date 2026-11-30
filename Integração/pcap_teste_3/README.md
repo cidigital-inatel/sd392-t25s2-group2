@@ -148,22 +148,7 @@ Esperadas=1099 RTL=1099 faltantes=0 extras=0 divergentes=0
 
 Todas as 1.099 features coincidiram com o arquivo de referência utilizado pelo script de comparação.
 
-## 7. Comparação com GAP 80
-
-| Indicador | GAP 80 | GAP 40 |
-|---|---:|---:|
-| Registros processados | 10.374 | 10.374 |
-| Pacotes válidos | 7.904 | 7.904 |
-| Lookups | 7.904 | 7.904 |
-| Features conferidas | 1.099 | 1.099 |
-| Features faltantes/extras/divergentes | 0/0/0 | 0/0/0 |
-| Ciclos observados até `scan_done` | 228.481 | 228.481 |
-| Tempo total simulado | 12.013.825 ns | 7.864.225 ns |
-| Resultado | PASS | PASS |
-
-A redução de 80 para 40 ciclos no espaçamento preservou integralmente os resultados funcionais e reduziu o tempo total simulado em aproximadamente 34,54%, incluindo a varredura final da tabela. Trata-se de tempo simulado, não de tempo de execução do simulador nem de desempenho medido em FPGA física.
-
-## 8. Organização dos arquivos
+## 7. Organização dos arquivos
 
 | Arquivo | Descrição |
 |---|---|
@@ -196,7 +181,7 @@ O vetor de 248 bits segue o layout:
 | `[111:80]` | `byte_count` | 32 |
 | `[79:0]` | `duration` | 80 |
 
-## 9. Reprodução do teste
+## 8. Reprodução do teste
 
 Mantenha os arquivos da campanha na mesma pasta. No Transcript do ModelSim, navegue até essa pasta e execute:
 
@@ -214,7 +199,7 @@ python comparar_features.py
 
 A aprovação exige o PASS da testbench e zero features faltantes, extras ou divergentes na comparação Python.
 
-## 10. Limitações e próximos passos
+## 9. Limitações e próximos passos
 
 - O resultado comprova a integração funcional para o PCAP utilizado e GAP 40; não estabelece o espaçamento mínimo universal da arquitetura.
 - As interfaces sem `ready` e sem FIFO ainda limitam a capacidade de absorção de rajadas. A campanha anterior com GAP 20, antes da correção do Parser, apresentou perdas de transferências e deve ser repetida com a nova referência.
@@ -222,7 +207,7 @@ A aprovação exige o PASS da testbench e zero features faltantes, extras ou div
 - Esta campanha foi executada no ModelSim, não constitui validação em Vivado ou em FPGA física.
 - Recomenda-se preservar esta referência e comparar futuras otimizações de throughput com os mesmos 7.904 pacotes aceitos e 1.099 vetores esperados.
 
-## 11. Conclusão
+## 10. Conclusão
 
 A campanha com o PCAP completo e GAP de 40 ciclos foi aprovada. A correção de `drop_packet` eliminou os descartes indevidos observados na captura, e todos os pacotes aceitos pelo Parser tiveram seus lookups concluídos no Controller. Os 1.099 vetores finais coincidiram integralmente com a referência Python utilizada na comparação.
 
