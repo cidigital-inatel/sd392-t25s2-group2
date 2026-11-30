@@ -1,0 +1,18 @@
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/packet_parser.sv" into library work
+INFO: [VRFC 10-311] analyzing module packet_parser
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/flow_identification_unit.sv" into library work
+INFO: [VRFC 10-311] analyzing module flow_identification_unit
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/hash_unit.sv" into library work
+INFO: [VRFC 10-311] analyzing module hash_unit
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/fiu_hash_top.sv" into library work
+INFO: [VRFC 10-311] analyzing module fiu_hash_top
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/controller_base.sv" into library work
+INFO: [VRFC 10-311] analyzing module controller
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/flow_table.sv" into library work
+INFO: [VRFC 10-311] analyzing module flow_table
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/flow_finalizer.sv" into library work
+INFO: [VRFC 10-311] analyzing module flow_finalizer_v5
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/rtl_github/top_extracao_features_entrada_xsim_compat.sv" into library work
+INFO: [VRFC 10-311] analyzing module top_extracao_features_com_entrada
+INFO: [VRFC 10-2263] Analyzing SystemVerilog file "C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/tb_teste_pcap_oficial.sv" into library work
+INFO: [VRFC 10-311] analyzing module tb_teste_pcap_oficial

@@ -1,0 +1,1 @@
+"tb_teste_pcap_oficial" -s "tb_teste_pcap_oficial_sim" -debug "typical" -timescale "1ns/1ps" 

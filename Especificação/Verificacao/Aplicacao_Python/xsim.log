@@ -1,0 +1,84 @@
+#-----------------------------------------------------------
+# xsim v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 19:35:11 GMT 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Mon Nov 30 08:33:52 2026
+# Process ID         : 17244
+# Current directory  : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP
+# Command line       : xsim.exe -mode tcl -source {xsim.dir/tb_teste_pcap_oficial_sim/xsim_script.tcl}
+# Log file           : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/xsim.log
+# Journal file       : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP\xsim.jou
+# Running On         : Daniela
+# Platform           : Windows Server 2016 or Windows 10
+# Operating System   : 19045
+# Processor Detail   : Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz
+# CPU Frequency      : 1800 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 8456 MB
+# Swap memory        : 9612 MB
+# Total Virtual      : 18069 MB
+# Available Virtual  : 5414 MB
+#-----------------------------------------------------------
+source xsim.dir/tb_teste_pcap_oficial_sim/xsim_script.tcl
+# xsim {tb_teste_pcap_oficial_sim} -testplusarg GAP_CLOCKS=120 -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+[SIM] PCAP oficial: entrada/teste.pcap
+[SIM] Pacotes esperados: 10374; aceitos: 7904; vetores: 1099; gap: 120
+ERRO P00110: esperado 1 metadado do Parser, foram 0
+ERRO P00147: esperado 1 metadado do Parser, foram 0
+ERRO P00293: esperado 1 metadado do Parser, foram 0
+ERRO P00476: esperado 1 metadado do Parser, foram 0
+ERRO P00538: esperado 1 metadado do Parser, foram 0
+ERRO P00582: esperado 1 metadado do Parser, foram 0
+ERRO P00599: esperado 1 metadado do Parser, foram 0
+ERRO P00649: esperado 1 metadado do Parser, foram 0
+ERRO P00725: esperado 1 metadado do Parser, foram 0
+ERRO P00731: esperado 1 metadado do Parser, foram 0
+ERRO P00735: esperado 1 metadado do Parser, foram 0
+ERRO P00751: esperado 1 metadado do Parser, foram 0
+ERRO P00755: esperado 1 metadado do Parser, foram 0
+ERRO P00801: esperado 1 metadado do Parser, foram 0
+ERRO P00807: esperado 1 metadado do Parser, foram 0
+ERRO P00839: esperado 1 metadado do Parser, foram 0
+ERRO P00873: esperado 1 metadado do Parser, foram 0
+[SIM] P01000/10374; aceitos Parser=875; erros=17
+ERRO P01045: esperado 1 metadado do Parser, foram 0
+ERRO P01198: esperado 1 metadado do Parser, foram 0
+[SIM] P02000/10374; aceitos Parser=1685; erros=28
+[SIM] P03000/10374; aceitos Parser=2406; erros=39
+[SIM] P04000/10374; aceitos Parser=3155; erros=66
+[SIM] P05000/10374; aceitos Parser=3711; erros=83
+[SIM] P06000/10374; aceitos Parser=4476; erros=104
+[SIM] P07000/10374; aceitos Parser=5248; erros=124
+[SIM] P08000/10374; aceitos Parser=5883; erros=149
+[SIM] P09000/10374; aceitos Parser=6639; erros=164
+[SIM] P10000/10374; aceitos Parser=7418; erros=184
+ERRO: Parser=7713 aceitos, referencia=7904
+[SIM] Vetores capturados: 100/1099
+[SIM] Vetores capturados: 200/1099
+[SIM] Vetores capturados: 300/1099
+[SIM] Vetores capturados: 400/1099
+[SIM] Vetores capturados: 500/1099
+[SIM] Vetores capturados: 600/1099
+[SIM] Vetores capturados: 700/1099
+[SIM] Vetores capturados: 800/1099
+[SIM] Vetores capturados: 900/1099
+[SIM] Vetores capturados: 1000/1099
+
+========== RESULTADO CAMPANHA PCAP OFICIAL ==========
+PCAP recebido:              10374
+Parser esperado/observado: 7904 / 7713
+Features esperado/observ.: 1099 / 1092
+Divergencias:                1156
+Scan concluido:              1
+MEM observada:               features_observadas_hdl.mem
+====================================================
+
+Fatal: FAIL: divergencia ou varredura incompleta - inspecionar logs e P#####
+Time: 16403060 ns  Iteration: 0  Process: /tb_teste_pcap_oficial/Initial195_18  Scope: tb_teste_pcap_oficial  File: C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/simulacao_vivado/tb_teste_pcap_oficial.sv Line: 376
+$finish called at time : 16403060 ns
+exit
+INFO: [Common 17-206] Exiting xsim at Mon Nov 30 08:34:01 2026...

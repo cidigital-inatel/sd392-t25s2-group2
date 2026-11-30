@@ -1,0 +1,25 @@
+#-----------------------------------------------------------
+# xsim v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 19:35:11 GMT 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Mon Nov 30 08:33:52 2026
+# Process ID         : 17244
+# Current directory  : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP
+# Command line       : xsim.exe -mode tcl -source {xsim.dir/tb_teste_pcap_oficial_sim/xsim_script.tcl}
+# Log file           : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP/xsim.log
+# Journal file       : C:/Users/Dell/OneDrive/Documentos/aplicacao_python_tcc/APLICACAO_REFERENCIA_TESTE_PCAP\xsim.jou
+# Running On         : Daniela
+# Platform           : Windows Server 2016 or Windows 10
+# Operating System   : 19045
+# Processor Detail   : Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz
+# CPU Frequency      : 1800 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 8456 MB
+# Swap memory        : 9612 MB
+# Total Virtual      : 18069 MB
+# Available Virtual  : 5414 MB
+#-----------------------------------------------------------
+source xsim.dir/tb_teste_pcap_oficial_sim/xsim_script.tcl
+run -all
