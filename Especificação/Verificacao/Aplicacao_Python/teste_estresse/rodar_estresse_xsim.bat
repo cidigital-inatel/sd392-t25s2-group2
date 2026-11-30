@@ -73,10 +73,12 @@ for %%G in (40 20 10 5 2 1 0) do (
     py comparar_com_hdl.py --observado "!OBS!" >>"!LOG!" 2>&1
     if not errorlevel 1 set "CMP_OK=1"
   )
-  if "!SIM_OK!"=="1" if "!CMP_OK!"=="1" (
+  REM Compara os dois criterios juntos: assim o ELSE tambem executa
+  REM quando SIM_OK=0. Na versao anterior, a falha podia nao ser contada.
+  if "!SIM_OK!!CMP_OK!"=="11" (
     echo GAP %%G: PASS - parser, integracao e 1099 vetores
   ) else (
-    echo GAP %%G: FAIL - ver !LOG!
+    echo GAP %%G: FAIL - ver !LOG! - xsim_rc=!XSIM_RC! sim_ok=!SIM_OK! features_ok=!CMP_OK!
     set /a N_FAIL+=1
   )
   echo %%G,%MEIA_FASE_NS%,!SIM_OK!,!CMP_OK!>>"%SAIDA%\resumo_gap.csv"
