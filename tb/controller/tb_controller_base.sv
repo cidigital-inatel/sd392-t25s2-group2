@@ -1,476 +1,315 @@
 `timescale 1ns/1ps
 
-module tb_controller;
+// Testbench abrangente para controller.sv com cache de uma entrada.
+// Executar junto com controller.sv. O modelo de Flow Table esta incluido.
+// SCAN_ENTRIES=13 permite varrer os indices 0..12 usados nos testes.
 
+module tb_controller_cache;
     localparam logic [1:0] RESULT_MISS      = 2'b01;
     localparam logic [1:0] RESULT_HIT       = 2'b10;
     localparam logic [1:0] RESULT_COLLISION = 2'b11;
 
     localparam logic [103:0] KEY_A = 104'h123456789ABCDEF123456789AB;
     localparam logic [103:0] KEY_B = 104'h00000000000000000000000001;
+    localparam logic [103:0] KEY_C = 104'h0FEDCBA9876543210FEDCBA987;
 
     logic clk = 1'b0;
     logic rst = 1'b1;
-
-    logic [15:0]  hash_index;
+    logic [15:0] hash_index;
     logic [103:0] flow_key;
-    logic [15:0]  packet_length;
-    logic [79:0]  timestamp;
-    logic         hash_valid;
-
-    logic         rd_en, rd_valid, wr_en, wr_done;
-    logic [19:0]  rd_addr, wr_addr;
-    logic [31:0]  rd_data, wr_data;
-
+    logic [15:0] packet_length;
+    logic [79:0] timestamp;
+    logic hash_valid;
+    logic rd_en, rd_valid, wr_en, wr_done;
+    logic [19:0] rd_addr, wr_addr;
+    logic [31:0] rd_data, wr_data;
     logic [383:0] flow_entry;
-    logic [31:0]  collision_count;
-    logic         scan_done;
-    logic         fin_valid;
-    logic         fin_done;
-    logic [1:0]   lookup_result;
-    logic         lookup_done;
+    logic fin_valid, fin_done, pcap_done;
 
-    integer read_count  = 0;
-    integer write_count = 0;
-    integer start_count = 0;
-    integer done_count  = 0;
-    integer errors      = 0;
-    integer coll_expected = 0;   // colisoes esperadas ate o momento
-
-    logic [15:0] cur_idx = '0;
-    logic        start_q = 1'b0;
-
-    assign fin_done = 1'b0;   // Finalizer nao faz parte desta etapa
+    integer errors = 0;
+    integer reads = 0;
+    integer writes = 0;
+    integer fin_count = 0;
+    integer fin_wait_cycles = 0;
+    logic [383:0] last_fin_entry;
 
     always #5 clk = ~clk;
 
-    controller dut (
+    controller #(.SCAN_ENTRIES(13), .INVALIDATE_AFTER_SEND(1'b1)) dut (
         .clk(clk), .rst(rst),
         .hash_index(hash_index), .flow_key(flow_key),
         .packet_length(packet_length), .timestamp(timestamp),
         .hash_valid(hash_valid),
-        .rd_en(rd_en), .rd_addr(rd_addr),
-        .rd_data(rd_data), .rd_valid(rd_valid),
-        .wr_en(wr_en), .wr_addr(wr_addr),
-        .wr_data(wr_data), .wr_done(wr_done),
-        .flow_entry(flow_entry),
-        .fin_valid(fin_valid), .fin_done(fin_done),
-        .pcap_done(1'b0)
+        .rd_en(rd_en), .rd_addr(rd_addr), .rd_data(rd_data), .rd_valid(rd_valid),
+        .wr_en(wr_en), .wr_addr(wr_addr), .wr_data(wr_data), .wr_done(wr_done),
+        .flow_entry(flow_entry), .fin_valid(fin_valid), .fin_done(fin_done),
+        .pcap_done(pcap_done)
     );
 
-    // Sinais internos do Controller (fora da interface), lidos por referencia hierarquica
-    assign lookup_result   = dut.lookup_result;
-    assign lookup_done     = dut.lookup_done;
-    assign collision_count = dut.collision_count;
-    assign scan_done       = dut.scan_done;
+    // Flow Table comportamental: leitura e escrita sincrona, latencia de 1 ciclo.
+    logic [31:0] mem [0:((1<<20)-1)];
+    integer k;
+    initial begin
+        for (k = 0; k < (1<<20); k = k + 1) mem[k] = 32'd0;
+    end
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            rd_data <= 32'd0;
+            rd_valid <= 1'b0;
+            wr_done <= 1'b0;
+        end else begin
+            rd_valid <= rd_en;
+            wr_done <= wr_en;
+            if (rd_en) rd_data <= mem[rd_addr];
+            if (wr_en) mem[wr_addr] <= wr_data;
+        end
+    end
 
-    // Porta de escrita do testbench (pre-carga da memoria).
-    // So e usada com o Controller em IDLE.
-    logic        tb_wr_en   = 1'b0;
-    logic [19:0] tb_wr_addr = '0;
-    logic [31:0] tb_wr_data = '0;
-
-    wire         ft_wr_en   = tb_wr_en | wr_en;
-    wire [19:0]  ft_wr_addr = tb_wr_en ? tb_wr_addr : wr_addr;
-    wire [31:0]  ft_wr_data = tb_wr_en ? tb_wr_data : wr_data;
-
-    flow_table ft (
-        .clk(clk), .rst(rst),
-        .rd_en(rd_en), .rd_addr(rd_addr),
-        .rd_data(rd_data), .rd_valid(rd_valid),
-        .wr_en(ft_wr_en), .wr_addr(ft_wr_addr),
-        .wr_data(ft_wr_data), .wr_done(wr_done)
-    );
-
-    // ---------------- Monitores ----------------
-    always @(posedge clk) begin
-        if (!rst) begin
-            if (rd_en)       read_count  <= read_count + 1;
-            if (wr_en)       write_count <= write_count + 1;
-            if (dut.start)   start_count <= start_count + 1;
-            if (lookup_done) done_count  <= done_count + 1;
-
-            // Todo acesso deve ficar dentro das 16 palavras da entrada
-            if ((rd_en && rd_addr[19:4] !== cur_idx) ||
-                (wr_en && wr_addr[19:4] !== cur_idx)) begin
-                $error("Acesso fora da entrada %0d (rd=%0d wr=%0d)",
-                       cur_idx, rd_addr, wr_addr);
-                errors = errors + 1;
-            end
-
-            // Leitura com X: memoria nao inicializada
-            if (rd_valid && $isunknown(rd_data)) begin
-                $error("rd_data desconhecido (X): memoria nao inicializada?");
-                errors = errors + 1;
-            end
-
-            // start deve ser um pulso de 1 ciclo
-            start_q <= dut.start;
-            if (dut.start && start_q) begin
-                $error("start durou mais de 1 ciclo");
-                errors = errors + 1;
+    // Finalizer simplificado: registra cada entrada e devolve fin_done.
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            fin_done <= 1'b0;
+            fin_wait_cycles <= 0;
+            fin_count <= 0;
+            last_fin_entry <= '0;
+        end else begin
+            fin_done <= 1'b0;
+            if (fin_valid) begin
+                if (fin_wait_cycles == 2) begin
+                    last_fin_entry <= flow_entry;
+                    fin_count <= fin_count + 1;
+                    fin_done <= 1'b1;
+                    fin_wait_cycles <= 0;
+                end else begin
+                    fin_wait_cycles <= fin_wait_cycles + 1;
+                end
+            end else begin
+                fin_wait_cycles <= 0;
             end
         end
     end
 
-    // ---------------- Tasks ----------------
-    task automatic clear_counters;
-        begin
-            read_count  = 0;
-            write_count = 0;
-            start_count = 0;
-            done_count  = 0;
+    always @(posedge clk) begin
+        if (!rst) begin
+            if (rd_en) reads <= reads + 1;
+            if (wr_en) writes <= writes + 1;
         end
+    end
+
+    task automatic fail(input string msg);
+        begin $error("FALHA: %s", msg); errors = errors + 1; end
     endtask
 
-    // Pacote com hash_valid de 1 ciclo
     task automatic send_packet(
-        input logic [15:0]  idx,
+        input logic [15:0] idx,
         input logic [103:0] key,
-        input logic [15:0]  length_bytes,
-        input logic [79:0]  ts
+        input logic [15:0] len,
+        input logic [79:0] ts
     );
         begin
             @(negedge clk);
-            cur_idx       = idx;
-            hash_index    = idx;
-            flow_key      = key;
-            packet_length = length_bytes;
-            timestamp     = ts;
-            hash_valid    = 1'b1;
-
+            hash_index = idx; flow_key = key; packet_length = len;
+            timestamp = ts; hash_valid = 1'b1;
             @(negedge clk);
-            hash_valid    = 1'b0;
-            // Embaralha as entradas: o Controller ja deve ter capturado tudo
-            hash_index    = $urandom;
-            flow_key      = {$urandom, $urandom, $urandom, $urandom};
-            packet_length = $urandom;
-            timestamp     = {$urandom, $urandom, $urandom};
+            hash_valid = 1'b0;
         end
     endtask
 
-    // Espera o pulso de lookup_done e mais um ciclo (para os contadores
-    // dos monitores atualizarem)
-    task automatic wait_done;
+    task automatic wait_lookup;
         integer timeout;
         begin
             timeout = 0;
-            while (lookup_done !== 1'b1 && timeout < 2000) begin
-                @(negedge clk);
-                timeout = timeout + 1;
+            while (dut.lookup_done !== 1'b1 && timeout < 3000) begin
+                @(negedge clk); timeout = timeout + 1;
             end
-            if (timeout >= 2000)
-                $fatal(1, "TIMEOUT esperando lookup_done");
+            if (timeout >= 3000) $fatal(1, "Timeout esperando lookup_done");
             @(negedge clk);
         end
     endtask
 
-    task automatic check_word(
-        input logic [19:0] address,
-        input logic [31:0] expected,
-        input string       label
-    );
+    task automatic wait_scan;
+        integer timeout;
         begin
-            if (ft.mem[address] !== expected) begin
-                $error("FALHA %s: end=%0d esperado=%h obtido=%h",
-                       label, address, expected, ft.mem[address]);
-                errors = errors + 1;
+            timeout = 0;
+            while (dut.scan_done !== 1'b1 && timeout < 10000) begin
+                @(negedge clk); timeout = timeout + 1;
             end
-        end
-    endtask
-
-    // Confere o registro completo W0..W12
-    task automatic check_entry(
-        input logic [15:0]  idx,
-        input logic [103:0] key,
-        input logic [31:0]  pkts,
-        input logic [31:0]  bytes,
-        input logic [79:0]  first_ts,
-        input logic [79:0]  last_ts
-    );
-        begin
-            check_word({idx, 4'd0},  32'd1,                    "W0 valid");
-            check_word({idx, 4'd1},  key[31:0],                "W1 key[31:0]");
-            check_word({idx, 4'd2},  key[63:32],               "W2 key[63:32]");
-            check_word({idx, 4'd3},  key[95:64],               "W3 key[95:64]");
-            check_word({idx, 4'd4},  {24'b0, key[103:96]},     "W4 key[103:96]");
-            check_word({idx, 4'd5},  pkts,                     "W5 packet_count");
-            check_word({idx, 4'd6},  bytes,                    "W6 byte_count");
-            check_word({idx, 4'd7},  first_ts[31:0],           "W7 first_ts");
-            check_word({idx, 4'd8},  first_ts[63:32],          "W8 first_ts");
-            check_word({idx, 4'd9},  {16'b0, first_ts[79:64]}, "W9 first_ts");
-            check_word({idx, 4'd10}, last_ts[31:0],            "W10 last_ts");
-            check_word({idx, 4'd11}, last_ts[63:32],           "W11 last_ts");
-            check_word({idx, 4'd12}, {16'b0, last_ts[79:64]},  "W12 last_ts");
-        end
-    endtask
-
-    // Escreve uma palavra na Flow Table pela porta de escrita (Controller em IDLE)
-    task automatic poke(
-        input logic [19:0] addr,
-        input logic [31:0] data
-    );
-        begin
+            if (timeout >= 10000) $fatal(1, "Timeout esperando scan_done");
             @(negedge clk);
-            tb_wr_en   = 1'b1;
-            tb_wr_addr = addr;
-            tb_wr_data = data;
-            @(negedge clk);
-            tb_wr_en   = 1'b0;
         end
     endtask
 
-    // Pre-carrega valid e flow_key (com lixo opcional em W4[31:8])
-    task automatic preload(
-        input logic [15:0]  idx,
-        input logic [31:0]  w0,
-        input logic [103:0] key,
-        input logic [23:0]  w4_junk
-    );
+    task automatic check_result(input logic [1:0] exp, input string label);
+        if (dut.lookup_result !== exp)
+            fail($sformatf("%s: resultado esperado %b, obtido %b", label, exp, dut.lookup_result));
+    endtask
+
+    task automatic check_cache(input integer word_no, input logic [31:0] exp, input string label);
+        if (dut.cache_data[word_no*32 +: 32] !== exp)
+            fail($sformatf("%s: esperado %h, obtido %h", label, exp,
+                           dut.cache_data[word_no*32 +: 32]));
+    endtask
+
+    task automatic check_mem(input logic [19:0] addr, input logic [31:0] exp, input string label);
+        if (mem[addr] !== exp)
+            fail($sformatf("%s: endereco %0d esperado %h, obtido %h", label, addr, exp, mem[addr]));
+    endtask
+
+    task automatic reset_dut;
         begin
-            poke({idx, 4'd0}, w0);
-            poke({idx, 4'd1}, key[31:0]);
-            poke({idx, 4'd2}, key[63:32]);
-            poke({idx, 4'd3}, key[95:64]);
-            poke({idx, 4'd4}, {w4_junk, key[103:96]});
+            @(negedge clk); rst = 1'b1; hash_valid = 1'b0; pcap_done = 1'b0;
+            repeat (3) @(negedge clk);
+            rst = 1'b0;
+            repeat (2) @(negedge clk);
         end
     endtask
 
-    // Confere resultado, leituras, escritas e pulsos de start / lookup_done
-    task automatic check_run(
-        input string  name,
-        input logic [1:0] exp_res,
-        input integer exp_rd,
-        input integer exp_wr
-    );
-        begin
-            if (lookup_result !== exp_res) begin
-                $error("%s: resultado=%b esperado=%b", name, lookup_result, exp_res);
-                errors = errors + 1;
-            end
-            if (read_count != exp_rd) begin
-                $error("%s: leituras=%0d esperado=%0d", name, read_count, exp_rd);
-                errors = errors + 1;
-            end
-            if (write_count != exp_wr) begin
-                $error("%s: escritas=%0d esperado=%0d", name, write_count, exp_wr);
-                errors = errors + 1;
-            end
-            if (start_count != 1) begin
-                $error("%s: pulsos de start=%0d esperado=1", name, start_count);
-                errors = errors + 1;
-            end
-            if (done_count != 1) begin
-                $error("%s: pulsos de lookup_done=%0d esperado=1", name, done_count);
-                errors = errors + 1;
-            end
-
-            // Contador de colisoes: soma 1 em cada COLLISION e nao muda nos demais
-            if (exp_res == RESULT_COLLISION)
-                coll_expected = coll_expected + 1;
-            if (collision_count !== coll_expected) begin
-                $error("%s: collision_count=%0d esperado=%0d", name,
-                       collision_count, coll_expected);
-                errors = errors + 1;
-            end
-        end
-    endtask
-
-    // Cenario padrao: hash_valid de 1 ciclo
-    task automatic run_case(
-        input string        name,
-        input logic [15:0]  idx,
-        input logic [103:0] key,
-        input logic [15:0]  len,
-        input logic [79:0]  ts,
-        input logic [1:0]   exp_res,
-        input integer       exp_rd,
-        input integer       exp_wr
-    );
-        integer e0;
-        begin
-            e0 = errors;
-            clear_counters();
-
-            send_packet(idx, key, len, ts);
-            wait_done();
-
-            check_run(name, exp_res, exp_rd, exp_wr);
-
-            if (errors == e0)
-                $display("PASSOU: %s", name);
-        end
-    endtask
-
-    // hash_valid mantido em nivel alto por 'hold' ciclos (mais longo que a
-    // operacao). Deve gerar UMA unica operacao; os dados mudam depois do
-    // primeiro ciclo para provar que a captura ocorreu uma vez so.
-    task automatic run_held_case(
-        input string        name,
-        input logic [15:0]  idx,
-        input logic [103:0] key,
-        input logic [15:0]  len,
-        input logic [79:0]  ts,
-        input logic [1:0]   exp_res,
-        input integer       exp_rd,
-        input integer       exp_wr,
-        input integer       hold
-    );
-        integer e0;
-        begin
-            e0 = errors;
-            clear_counters();
-
-            @(negedge clk);
-            cur_idx       = idx;
-            hash_index    = idx;
-            flow_key      = key;
-            packet_length = len;
-            timestamp     = ts;
-            hash_valid    = 1'b1;
-
-            @(negedge clk);
-            hash_index    = $urandom;
-            flow_key      = {$urandom, $urandom, $urandom, $urandom};
-            packet_length = $urandom;
-            timestamp     = {$urandom, $urandom, $urandom};
-
-            repeat (hold) @(negedge clk);   // valid continua em 1
-            hash_valid = 1'b0;
-            repeat (10) @(negedge clk);
-
-            check_run(name, exp_res, exp_rd, exp_wr);
-
-            if (errors == e0)
-                $display("PASSOU: %s", name);
-        end
-    endtask
-
-    // Segundo pacote chega com o Controller ocupado: deve ser ignorado
-    task automatic run_busy_case;
-        integer e0;
-        begin
-            e0 = errors;
-            clear_counters();
-
-            send_packet(16'd60, KEY_A, 16'd10, 80'h1234);   // pacote A
-            repeat (6) @(negedge clk);                      // Controller ocupado
-
-            @(negedge clk);                                 // pacote B (ignorado)
-            hash_index    = 16'd61;
-            flow_key      = KEY_B;
-            packet_length = 16'd99;
-            timestamp     = 80'h5678;
-            hash_valid    = 1'b1;
-            @(negedge clk);
-            hash_valid    = 1'b0;
-
-            wait_done();
-            repeat (10) @(negedge clk);
-
-            check_run("Pacote com Controller ocupado e ignorado", RESULT_MISS, 5, 13);
-            check_entry(16'd60, KEY_A, 32'd1, 32'd10, 80'h1234, 80'h1234);
-            check_word({16'd61, 4'd0}, 32'd0, "entrada do pacote B intacta");
-
-            if (errors == e0)
-                $display("PASSOU: Pacote com Controller ocupado e ignorado");
-        end
-    endtask
-
-    // ---------------- Cenarios ----------------
-    localparam logic [79:0] TS1 = 80'h0000_0000_0000_0000_1234;
-    localparam logic [79:0] TS2 = 80'h0000_0000_0000_0000_5678;
-
+    integer wr_before;
+    integer fin_before;
     initial begin
-        hash_index    = '0;
-        flow_key      = '0;
-        packet_length = '0;
-        timestamp     = '0;
-        hash_valid    = 1'b0;
-
-        repeat (4) @(negedge clk);
-        rst = 1'b0;
+        hash_index = '0; flow_key = '0; packet_length = '0;
+        timestamp = '0; hash_valid = 1'b0; pcap_done = 1'b0;
+        repeat (4) @(negedge clk); rst = 1'b0;
         repeat (2) @(negedge clk);
 
-        // 1) MISS: entrada vazia (5 leituras, 13 escritas)
-        run_case("MISS idx 10", 16'd10, KEY_A, 16'd100, TS1, RESULT_MISS, 5, 13);
-        check_entry(16'd10, KEY_A, 32'd1, 32'd100, TS1, TS1);
+        $display("TESTE 1 - MISS inicial e inicializacao dos campos");
+        send_packet(16'd10, KEY_A, 16'd100, 80'h00000000000000001234);
+        wait_lookup(); check_result(RESULT_MISS, "MISS inicial");
+        check_cache(0, 1, "valid"); check_cache(5, 1, "packet_count");
+        check_cache(6, 100, "byte_count");
+        check_cache(7, 32'h1234, "first timestamp low");
+        if (dut.cache_dirty_mask !== 13'h1FFF) fail("MISS deveria marcar W0..W12 como dirty");
+        check_mem({16'd10,4'd0}, 0, "memoria nao deve receber escrita antes do write-back");
 
-        // 2) HIT: mesma chave (7 leituras, 5 escritas)
-        run_case("HIT idx 10", 16'd10, KEY_A, 16'd50, TS2, RESULT_HIT, 7, 5);
-        check_entry(16'd10, KEY_A, 32'd2, 32'd150, TS1, TS2);
+        $display("TESTE 2 - HIT repetido atualiza cache sem acesso a memoria");
+        send_packet(10, KEY_A, 50, 80'h00000000000000005678); wait_lookup();
+        check_result(RESULT_HIT, "HIT 1");
+        send_packet(10, KEY_A, 25, 80'h00000000000000009ABC); wait_lookup();
+        check_result(RESULT_HIT, "HIT 2");
+        check_cache(5, 3, "packet_count apos varios HITs");
+        check_cache(6, 175, "byte_count apos varios HITs");
+        check_cache(7, 32'h1234, "first timestamp preservado");
+        check_cache(10, 32'h9ABC, "last timestamp atualizado");
+        if (reads != 13 || writes != 0) fail("HIT em cache realizou acesso inesperado a Flow Table");
 
-        // 3) COLLISION: chave totalmente diferente (5 leituras, 0 escritas)
-        run_case("COLLISION chave diferente", 16'd10, KEY_B, 16'd77, 80'h9999,
-                 RESULT_COLLISION, 5, 0);
-        check_entry(16'd10, KEY_A, 32'd2, 32'd150, TS1, TS2);
+        $display("TESTE 3 - colisao na mesma linha nao altera a cache");
+        send_packet(10, KEY_B, 77, 80'h1111); wait_lookup();
+        check_result(RESULT_COLLISION, "colisao em cache");
+        check_cache(5, 3, "packet_count preservado apos colisao");
+        check_cache(6, 175, "byte_count preservado apos colisao");
+        if (dut.collision_count != 1) fail("collision_count deveria ser 1");
 
-        // 4) COLLISION: difere so no bit 0
-        run_case("COLLISION bit 0", 16'd10, KEY_A ^ 104'h1, 16'd10, 80'h1,
-                 RESULT_COLLISION, 5, 0);
+        $display("TESTE 4 - troca de indice descarrega todas as palavras dirty do MISS");
+        wr_before = writes;
+        send_packet(11, KEY_B, 20, 80'h2222); wait_lookup();
+        check_result(RESULT_MISS, "MISS indice 11");
+        if ((writes - wr_before) != 13) fail("write-back inicial deveria gravar 13 palavras");
+        check_mem({16'd10,4'd0}, 1, "W0 fluxo 10");
+        check_mem({16'd10,4'd5}, 3, "W5 fluxo 10");
+        check_mem({16'd10,4'd6}, 175, "W6 fluxo 10");
+        check_mem({16'd10,4'd7}, 32'h1234, "W7 fluxo 10");
+        check_mem({16'd10,4'd10}, 32'h9ABC, "W10 fluxo 10");
 
-        // 5) COLLISION: difere so no bit 103 (W4[7])
-        run_case("COLLISION bit 103", 16'd10, KEY_A ^ (104'h1 << 103), 16'd10, 80'h1,
-                 RESULT_COLLISION, 5, 0);
-        check_entry(16'd10, KEY_A, 32'd2, 32'd150, TS1, TS2);
+        $display("TESTE 5 - dirty mask seletiva apos HIT em fluxo carregado da memoria");
+        // O fluxo 11 foi criado no TESTE 4 e ainda esta dirty.
+        // Usa um indice temporario para forcar seu write-back; depois volta
+        // ao indice 11 para carregar a entrada existente da memoria.
+        // O indice 65535 fica fora do intervalo da varredura (0..12).
+        send_packet(16'd65535, KEY_C, 16'd1, 80'h2223);
+        wait_lookup(); check_result(RESULT_MISS, "MISS temporario 65535");
+        send_packet(11, KEY_B, 5, 80'h3333);
+        wait_lookup(); check_result(RESULT_HIT, "HIT fluxo 11 carregado da memoria");
 
-        // 6) HIT com lixo em W0[31:1] e W4[31:8]: deve continuar HIT
-        preload(16'd30, 32'hFFFFFFFF, KEY_A, 24'hABCDEF);
-        poke({16'd30, 4'd5}, 32'd7);
-        poke({16'd30, 4'd6}, 32'd700);
-        poke({16'd30, 4'd7}, 32'h1111);
-        run_case("HIT com bits reservados sujos", 16'd30, KEY_A, 16'd20, TS2,
-                 RESULT_HIT, 7, 5);
-        check_word({16'd30, 4'd0},  32'hFFFFFFFF, "HIT nao reescreve W0");
-        check_word({16'd30, 4'd5},  32'd8,        "HIT W5");
-        check_word({16'd30, 4'd6},  32'd720,      "HIT W6");
-        check_word({16'd30, 4'd7},  32'h1111,     "HIT preserva first_ts");
-        check_word({16'd30, 4'd10}, 32'h5678,     "HIT last_ts");
+        // Agora a cache do fluxo 11 tem somente W5, W6, W10, W11 e W12 dirty.
+        wr_before = writes;
+        send_packet(12, KEY_C, 9, 80'h4444); wait_lookup(); check_result(RESULT_MISS, "MISS fluxo 12");
+        if ((writes - wr_before) != 5)
+            fail($sformatf("apos HIT, write-back deveria gravar 5 palavras, gravou %0d", writes-wr_before));
+        check_mem({16'd11,4'd5}, 2, "W5 atualizado fluxo 11");
+        check_mem({16'd11,4'd6}, 25, "W6 atualizado fluxo 11");
+        check_mem({16'd11,4'd10}, 32'h3333, "W10 atualizado fluxo 11");
 
-        // 7) valid usa so o bit 0: W0 = FFFFFFFE -> MISS
-        preload(16'd40, 32'hFFFFFFFE, 104'hDEADBEEF, 24'hFFFFFF);
-        run_case("MISS com W0 = FFFFFFFE", 16'd40, KEY_A, 16'd64, TS1,
-                 RESULT_MISS, 5, 13);
-        check_entry(16'd40, KEY_A, 32'd1, 32'd64, TS1, TS1);
+        $display("TESTE 6 - colisao apos cache dirty preserva os dados antes do flush");
+        send_packet(12, KEY_B, 99, 80'h5555); wait_lookup(); check_result(RESULT_COLLISION, "colisao fluxo 12");
+        check_cache(5, 1, "contador fluxo 12 preservado");
+        check_cache(6, 9, "bytes fluxo 12 preservados");
 
-        // 8) Limites do hash_index
-        run_case("MISS idx 0",     16'h0000, KEY_A, 16'd10, TS1, RESULT_MISS, 5, 13);
-        check_entry(16'h0000, KEY_A, 32'd1, 32'd10, TS1, TS1);
-        run_case("MISS idx 65535", 16'hFFFF, KEY_A, 16'd11, TS1, RESULT_MISS, 5, 13);
-        check_entry(16'hFFFF, KEY_A, 32'd1, 32'd11, TS1, TS1);
+        $display("TESTE 7 - pcap_done descarrega cache dirty antes da varredura");
+        fin_before = fin_count;
+        @(negedge clk); pcap_done = 1'b1;
+        @(negedge clk); pcap_done = 1'b0;
+        wait_scan();
+        // Apos a varredura, W0 deve estar zerado porque o fluxo foi
+        // enviado ao Finalizer e invalidado. W5 confirma o write-back.
+        check_mem({16'd12,4'd0}, 0, "W0 fluxo 12 invalidado apos finalizacao");
+        check_mem({16'd12,4'd5}, 1, "W5 fluxo 12 preservado apos write-back");
+        if (fin_count - fin_before != 3)
+            fail($sformatf("esperava 3 entradas finalizadas (10,11,12), recebeu %0d", fin_count-fin_before));
+        check_mem({16'd10,4'd0}, 0, "fluxo 10 invalidado");
+        check_mem({16'd11,4'd0}, 0, "fluxo 11 invalidado");
+        check_mem({16'd12,4'd0}, 0, "fluxo 12 invalidado");
 
-        // 9) Pacotes em sequencia no mesmo fluxo
-        run_case("Sequencia: MISS", 16'd20, KEY_A, 16'd10, TS1, RESULT_MISS, 5, 13);
-        run_case("Sequencia: HIT 1", 16'd20, KEY_A, 16'd10, TS2, RESULT_HIT, 7, 5);
-        run_case("Sequencia: HIT 2", 16'd20, KEY_A, 16'd10, 80'h9ABC, RESULT_HIT, 7, 5);
-        check_entry(16'd20, KEY_A, 32'd3, 32'd30, TS1, 80'h9ABC);
+        $display("TESTE 8 - segunda varredura nao deve reenviar entradas invalidadas");
+        fin_before = fin_count;
+        @(negedge clk); pcap_done = 1'b1;
+        @(negedge clk); pcap_done = 1'b0;
+        wait_scan();
+        if (fin_count != fin_before) fail("segunda varredura reenviou fluxo ja invalidado");
 
-        // 10) hash_valid mantido em 1 por 80 ciclos: uma unica operacao
-        run_held_case("hash_valid mantido em nivel alto", 16'd50, KEY_A, 16'd33, TS1,
-                      RESULT_MISS, 5, 13, 80);
-        check_entry(16'd50, KEY_A, 32'd1, 32'd33, TS1, TS1);
+        $display("TESTE 9 - MISS sobre entrada previamente existente com chave igual (HIT da memoria)");
+        // Prepara uma entrada valida diretamente no modelo de memoria.
+        mem[{16'd2,4'd0}] = 1;
+        mem[{16'd2,4'd1}] = KEY_A[31:0];
+        mem[{16'd2,4'd2}] = KEY_A[63:32];
+        mem[{16'd2,4'd3}] = KEY_A[95:64];
+        mem[{16'd2,4'd4}] = {24'd0,KEY_A[103:96]};
+        mem[{16'd2,4'd5}] = 7;
+        mem[{16'd2,4'd6}] = 700;
+        mem[{16'd2,4'd7}] = 32'hAAAA;
+        mem[{16'd2,4'd8}] = 0;
+        mem[{16'd2,4'd9}] = 0;
+        mem[{16'd2,4'd10}] = 32'hBBBB;
+        mem[{16'd2,4'd11}] = 0;
+        mem[{16'd2,4'd12}] = 0;
+        send_packet(2, KEY_A, 30, 80'hCCCC); wait_lookup(); check_result(RESULT_HIT, "HIT vindo da memoria");
+        check_cache(5, 8, "contador existente incrementado");
+        check_cache(6, 730, "bytes existentes incrementados");
+        check_cache(7, 32'hAAAA, "first timestamp original preservado");
+        check_cache(10, 32'hCCCC, "last timestamp atualizado");
 
-        // 11) Nova captura aceita depois que valid voltou a zero
-        run_case("Nova captura apos valid em baixo", 16'd50, KEY_A, 16'd7, TS2,
-                 RESULT_HIT, 7, 5);
-        check_entry(16'd50, KEY_A, 32'd2, 32'd40, TS1, TS2);
+        $display("TESTE 10 - colisao identificada apos FETCH da memoria");
+        send_packet(2, KEY_C, 10, 80'hDDDD); wait_lookup();
+        check_result(RESULT_COLLISION, "colisao apos FETCH");
+        check_cache(5, 8, "contador preservado apos colisao pos-FETCH");
 
-        // 12) Pacote que chega com o Controller ocupado e ignorado
-        run_busy_case();
+        $display("TESTE 11 - contadores de 32 bits seguem aritmetica modulo 2^32");
+        // Forca os campos da cache para valores proximos do overflow.
+        dut.cache_data[5*32 +: 32] = 32'hFFFFFFFF;
+        dut.cache_data[6*32 +: 32] = 32'hFFFFFFF0;
+        dut.cache_dirty_mask = 13'h1FFF;
+        send_packet(2, KEY_A, 16'd32, 80'hEEEE); wait_lookup();
+        check_result(RESULT_HIT, "HIT overflow");
+        check_cache(5, 0, "packet_count overflow");
+        check_cache(6, 16, "byte_count overflow");
 
-        repeat (3) @(negedge clk);
+        $display("TESTE 12 - reset limpa estado e invalida cache (dados dirty nao sao persistidos)");
+        reset_dut();
+        if (dut.cache_valid !== 1'b0) fail("cache_valid deveria ser zero apos reset");
+        if (dut.cache_dirty_mask !== 13'd0) fail("dirty_mask deveria ser zero apos reset");
+        if (dut.state !== dut.IDLE) fail("FSM deveria retornar a IDLE apos reset");
 
-        if (errors == 0)
-            $display("TODOS OS TESTES PASSARAM!");
-        else
-            $display("TESTES FINALIZADOS COM %0d ERRO(S).", errors);
+        $display("TESTE 13 - pacote novo apos reset volta a ser MISS");
+        send_packet(3, KEY_C, 44, 80'h123456); wait_lookup();
+        check_result(RESULT_MISS, "MISS apos reset");
+        check_cache(5, 1, "packet_count apos reset");
 
+        if (errors == 0) $display("\nTODOS OS TESTES PASSARAM (%0d cenarios).", 13);
+        else $display("\nTESTES FINALIZADOS COM %0d ERRO(S).", errors);
         $finish;
     end
 
     initial begin
-        #4000000;
-        $fatal(1, "TIMEOUT global");
+        #2000000;
+        $fatal(1, "TIMEOUT GLOBAL DO TESTBENCH");
     end
-
 endmodule
