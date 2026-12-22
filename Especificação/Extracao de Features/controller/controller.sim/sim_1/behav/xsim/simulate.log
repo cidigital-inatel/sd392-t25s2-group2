@@ -3,3 +3,15 @@ TESTE 1 - MISS inicial e inicializacao dos campos
 TESTE 2 - HIT repetido atualiza cache sem acesso a memoria
 TESTE 3 - colisao na mesma linha nao altera a cache
 TESTE 4 - troca de indice descarrega todas as palavras dirty do MISS
+TESTE 5 - dirty mask seletiva apos HIT em fluxo carregado da memoria
+TESTE 6 - colisao apos cache dirty preserva os dados antes do flush
+TESTE 7 - pcap_done descarrega cache dirty antes da varredura
+TESTE 8 - segunda varredura nao deve reenviar entradas invalidadas
+TESTE 9 - MISS sobre entrada previamente existente com chave igual (HIT da memoria)
+TESTE 10 - colisao identificada apos FETCH da memoria
+TESTE 11 - contadores de 32 bits seguem aritmetica modulo 2^32
+TESTE 12 - reset limpa estado e invalida cache (dados dirty nao sao persistidos)
+TESTE 13 - pacote novo apos reset volta a ser MISS
+
+TODOS OS TESTES PASSARAM (13 cenarios).
+$finish called at time : 6160 ns : File "C:/Users/Elaine/Desktop/Inatel-p10/CI_Digital/TCC/sd392-t25s2-group2/Especificação/Extracao de Features/tb_controller_base.sv" Line 308
